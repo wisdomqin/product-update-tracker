@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import Schema from '@deepseek-ai/schemastery'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { collectionWindow, compactCommitMessage, localDayWindow } from './report-utils.js'
+import { createDailyTask, deleteTask, isRootAgent, rootAgents, taskSessionId } from './host-compat.js'
 import {
   MAX_TARGETS,
   compareWebSnapshot,
@@ -446,7 +447,7 @@ async function sessionOwner(ctx, sessionId) {
 }
 
 async function authorizeTool(ctx, capturedAgent, exec) {
-  if (exec.agent !== capturedAgent || !ctx.agents.roots().includes(exec.agent)) throw new Error('此工具仅供所属工作台的根 Agent 使用')
+  if (exec.agent !== capturedAgent || !isRootAgent(ctx.agents, exec.agent)) throw new Error('此工具仅供所属工作台的根 Agent 使用')
   if (await sessionOwner(ctx, exec.agent.session.id) !== WORKBENCH_ID) throw new Error('当前会话不属于产品更新追踪工作台')
   exec.signal.throwIfAborted()
 }
@@ -539,7 +540,7 @@ function installAgentTools(ctx, agent) {
 }
 
 async function attachOwnedAgent(ctx, agent, signal) {
-  if (attachedAgents.has(agent) || !ctx.agents.roots().includes(agent)) return
+  if (attachedAgents.has(agent) || !isRootAgent(ctx.agents, agent)) return
   if (await sessionOwner(ctx, agent.session.id) !== WORKBENCH_ID) return
   signal?.throwIfAborted()
   attachedAgents.add(agent)
@@ -551,17 +552,17 @@ async function ensureAutomation(ctx, sessionId, timeZone = 'Asia/Shanghai', sign
   const task = (async () => {
     if (await sessionOwner(ctx, sessionId) !== WORKBENCH_ID) throw new Error('会话尚未归属当前工作台')
     const zone = clean(timeZone, 80) || 'Asia/Shanghai'
-    const catalog = await ctx.schedule.catalog()
-    for (const item of catalog) {
-      if (item.sessionId !== sessionId && item.prompt?.startsWith(AUTOMATION_PREFIX) && item.status === 'active') await ctx.schedule.delete({ sessionId: item.sessionId, id: item.id }, signal)
+    // Keep one matching task in this session, paused ones included so a user's pause survives;
+    // remove other active copies. Schedule normalizes daily times to HH:mm:ss.SSS.
+    let record = null
+    for (const item of await ctx.schedule.catalog()) {
+      if (!item.prompt?.startsWith(AUTOMATION_PREFIX) || item.status === 'ended') continue
+      const current = !record && taskSessionId(item) === sessionId && item.kind === 'daily' && item.time?.startsWith('11:00:00')
+        && item.timeZone === zone && item.title === AUTOMATION_TITLE && item.prompt === AUTOMATION_PROMPT
+      if (current) record = item
+      else if (item.status === 'active') await deleteTask(ctx.schedule, item, signal)
     }
-    const active = await ctx.schedule.list({ sessionId })
-    let record = active.find((item) => item.prompt?.startsWith(AUTOMATION_PREFIX))
-    if (record && (record.kind !== 'daily' || record.time !== '11:00:00' || record.timeZone !== zone || record.title !== AUTOMATION_TITLE || record.prompt !== AUTOMATION_PROMPT)) {
-      await ctx.schedule.delete({ sessionId, id: record.id }, signal)
-      record = null
-    }
-    if (!record) record = await ctx.schedule.create(sessionId, { title: AUTOMATION_TITLE, prompt: AUTOMATION_PROMPT, daily: { time: '11:00:00', time_zone: zone } }, signal)
+    if (!record) record = await createDailyTask(ctx.schedule, sessionId, { title: AUTOMATION_TITLE, prompt: AUTOMATION_PROMPT, daily: { time: '11:00:00', time_zone: zone } }, signal)
     state.automation = { sessionId, taskId: record.id, time: '11:00', timeZone: record.timeZone || zone, scheduledAt: record.scheduledAt || '' }
     await save()
     return state.automation
@@ -574,7 +575,7 @@ async function publicState(ctx) {
   const selected = modelSelection(ctx)
   let automation = { ...state.automation, enabled: false }
   try {
-    const task = (await ctx.schedule.catalog()).find((item) => item.id === state.automation.taskId && item.sessionId === state.automation.sessionId)
+    const task = (await ctx.schedule.catalog()).find((item) => item.id === state.automation.taskId && taskSessionId(item) === state.automation.sessionId)
     if (task) automation = { ...automation, enabled: task.status === 'active', scheduledAt: task.scheduledAt || automation.scheduledAt, timeZone: task.timeZone || automation.timeZone }
   } catch {}
   const firstGithub = state.targets.find((target) => target.type === 'github')
@@ -596,7 +597,7 @@ export function apply(ctx, config) {
   const attach = async (agent, signal) => { try { await attachOwnedAgent(ctx, agent, signal) } catch (error) { console.warn(`网页追踪工具挂载失败：${clean(error.message, 500)}`) } }
   ctx.on('agent/created', async ({ agent, signal }) => attach(agent, signal))
   ctx.on('agent/pre-step', async ({ agent, signal }, next) => { await attach(agent, signal); return next() })
-  for (const agent of ctx.agents.roots()) void attach(agent)
+  for (const agent of rootAgents(ctx.agents)) void attach(agent)
 
   const handler = async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1')

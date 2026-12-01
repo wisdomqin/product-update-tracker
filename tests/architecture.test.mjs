@@ -3,11 +3,13 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const server = await readFile(new URL('../dsh/index.js', import.meta.url), 'utf8')
+const compat = await readFile(new URL('../dsh/host-compat.js', import.meta.url), 'utf8')
 const client = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 
 test('uses DSH Schedule instead of a process-local timer', () => {
-  assert.match(server, /ctx\.schedule\.create\(/)
+  assert.match(server, /createDailyTask\(ctx\.schedule, sessionId/)
+  assert.match(compat, /schedule\.create\(/)
   assert.doesNotMatch(server, /setTimeout\(/)
   assert.match(server, /\[deepseek-harness-daily:v4\]/)
   assert.match(server, /产品更新追踪/)
@@ -87,16 +89,36 @@ test('makes every selected target visibly manageable', () => {
   assert.match(client, /删除/)
 })
 
-test('declares only the two verified Desktop host versions for scoped peers', () => {
+test('declares the Harness 0.2 line that the host compatibility helpers cover', () => {
   for (const name of ['@deepseek-ai/dsh-agent', '@deepseek-ai/dsh-schedule', '@deepseek-ai/dsh-tools']) {
-    assert.equal(manifest.peerDependencies[name], '0.2.0-rc.2 || 0.2.1-rc.2')
+    assert.equal(manifest.peerDependencies[name], '>=0.2.0-rc.2 <0.3.0-0')
   }
 })
 
-test('makes the custom macOS header draggable without swallowing its controls', () => {
+test('leaves window dragging and system-control clearance to the Desktop host', () => {
   assert.match(client, /customFrame: true/)
-  assert.match(client, /e\('header', \{ className: 'hdy-header', 'data-window-drag': true \}/)
-  assert.match(client, /html\[data-platform=darwin\] \.hdy-header \.hdy-actions\{-webkit-app-region:no-drag\}/)
+  assert.match(client, /e\('header', \{ className: 'hdy-header' \}/)
+  assert.doesNotMatch(client, /data-window-drag|-webkit-app-region|data-dsh-compact|headerLayout/)
+})
+
+test('does not add, open or switch to the workbench on its own', () => {
+  assert.doesNotMatch(client, /service\.add\(|service\.home\(|ensureAdded|openOnce/)
+  const apply = client.slice(client.indexOf('  function apply(ctx) {'), client.indexOf("return { apply, inject"))
+  assert.doesNotMatch(apply, /setInterval\(|localStorage/)
+  assert.doesNotMatch(apply, /initialization:|layout: \{/)
+})
+
+test('keeps the calendar usable and asks for a workspace only on demand', () => {
+  assert.match(client, /const \[setupOpen, setSetupOpen\] = React\.useState\(false\)/)
+  assert.match(client, /setupOpen && !configuredWorkspace && e\(WorkspaceSetup/)
+  assert.match(client, /onClick: \(\) => setSetupOpen\(true\) \}, '设置每日任务'/)
+  assert.doesNotMatch(client, /setupDismissed/)
+})
+
+test('resolves root agents without AgentRegistry.roots()', () => {
+  assert.doesNotMatch(server, /ctx\.agents\.roots\(\)/)
+  assert.match(server, /isRootAgent\(ctx\.agents, exec\.agent\)/)
+  assert.match(server, /rootAgents\(ctx\.agents\)/)
 })
 
 test('confines scrolling to the workbench main region', () => {
@@ -146,8 +168,8 @@ test('keeps report detail on the wide layout', () => {
 
 test('uses the canonical public repository identity', () => {
   assert.match(server, /WORKBENCH_ID = 'wisdomqin\/product-update-tracker'/)
-  assert.match(client, /ownerId = 'wisdomqin\/product-update-tracker'/)
+  assert.match(client, /ownerId = entry\.id/)
   assert.match(client, /repository: 'https:\/\/github\.com\/wisdomqin\/product-update-tracker'/)
-  const registration = client.slice(client.indexOf('service.register({'), client.indexOf('}, App)'))
+  const registration = client.slice(client.indexOf('desktopWorkbenches.register({'), client.indexOf('}, App)'))
   assert.doesNotMatch(registration, /\bid\s*:/)
 })
