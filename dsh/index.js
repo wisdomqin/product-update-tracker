@@ -551,6 +551,10 @@ async function ensureAutomation(ctx, sessionId, timeZone = 'Asia/Shanghai', sign
   if (automationInflight.has(sessionId)) return automationInflight.get(sessionId)
   const task = (async () => {
     if (await sessionOwner(ctx, sessionId) !== WORKBENCH_ID) throw new Error('会话尚未归属当前工作台')
+    // A new session's Agent is created before Desktop records its owner, so agent/created
+    // skipped it and pre-step attaches too late for that step. Attach before its first message.
+    const agent = ctx.agents.get(sessionId)
+    if (agent) await attachOwnedAgent(ctx, agent, signal)
     const zone = clean(timeZone, 80) || 'Asia/Shanghai'
     // Keep one matching task in this session, paused ones included so a user's pause survives;
     // remove other active copies. Schedule normalizes daily times to HH:mm:ss.SSS.

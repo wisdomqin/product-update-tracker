@@ -115,6 +115,16 @@ test('keeps the calendar usable and asks for a workspace only on demand', () => 
   assert.doesNotMatch(client, /setupDismissed/)
 })
 
+test('attaches tracking tools when a session is bound, before its first message', () => {
+  const section = server.slice(server.indexOf('async function ensureAutomation'), server.indexOf('async function publicState'))
+  assert.ok(section.indexOf('sessionOwner(ctx, sessionId)') < section.indexOf('attachOwnedAgent(ctx, agent, signal)'))
+  assert.match(section, /const agent = ctx\.agents\.get\(sessionId\)/)
+})
+
+test('keeps native button text readable under the Desktop dark theme', () => {
+  assert.match(client, /:where\(\.hdy-root\) button\{color:inherit\}/)
+})
+
 test('resolves root agents without AgentRegistry.roots()', () => {
   assert.doesNotMatch(server, /ctx\.agents\.roots\(\)/)
   assert.match(server, /isRootAgent\(ctx\.agents, exec\.agent\)/)
