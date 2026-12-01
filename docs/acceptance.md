@@ -70,3 +70,15 @@
 - `pnpm check`：40 项测试通过；安装包 46,353 bytes、SHA-256 `d71a517d4594b143fd0f5ac3b0edbf77b5bbb3f305827b2dab5a17b47e8d65cd`。官方 `plugin --profile web add` 成功，本机 profile manifest、lock、安装包版本均为 0.4.10；包内 11 个文件与安装目录逐字节一致。
 - [公开 Release v0.4.10](https://github.com/wisdomqin/product-update-tracker/releases/tag/v0.4.10) 非草稿、非预发布，latest，附件重新下载与本地逐字节一致；`latest/download` 重定向至 v0.4.10。手动触发的[官方市场工作流](https://github.com/dataelement/awesome-dsh-workbench/actions/runs/40498917117)成功，其 Pages artifact 与[线上索引](https://market.dshdesktop.com/index.json) 均显示固定 v0.4.10 URL、46,353 bytes 和同一 SHA-256；不需新 YAML PR。
 - 还未重启 GUI 验证真实拖动手势；已验证宿主 macOS CSS 的拖动标记约定、客户端静态回归测试和正式安装持久化。重启后的视觉/交互体验仍需用户确认。
+
+## 2026-12-01 适配 DSH Desktop 0.14.1（0.5.0，本机候选，尚未发布）
+
+- 环境：DSH Desktop `0.14.1`（Harness `0.2.2-rc.5`），macOS 26，Apple Silicon（`arm64`），深色主题。
+- 安装：工作台市场「上传安装包安装」本地包，`pnpm check` 51 项测试通过；重启 Harness 后客户端加载，注册身份为 `wisdomqin/product-update-tracker`。本地上传安装的已收录工作台不会自动加入切换菜单，验收时调用宿主 `add()` 补入（市场安装不受影响，属宿主行为）。
+- 服务端：`/api/deepseek-harness-daily/state` 返回 200；Harness 日志无兼容性警告或插件错误。0.4.10 在此版本因 `AgentRegistry.roots()` 已移除而无法启动，自动任务也因 Schedule 接口改版而无法创建。
+- 首次进入：月历直接可用，不弹工作区选择；新增 `https://example.com/` 建立首次基线，无需会话。
+- 每日任务：从状态栏「设置每日任务」经宿主目录选择器选择测试文件夹，创建会话与每天 11:00（Asia/Shanghai）任务；重复配置复用同一任务 ID；改绑到新会话后只保留一条 active 任务。
+- 工具：会话只暴露 `tracking_collect_all` 与 `tracking_publish_reports`（`restrict({ allow: [] })` 生效）；手动运行 Schedule 后自动发布日报。新会话首条消息即可调用追踪工具。
+- 卸载后重装：日报、追踪对象与自动任务保留。
+- 深色主题下按钮文字可读（总览、详情、追踪对象菜单共 46 个按钮无低对比度）。
+- 未验证：Windows、Linux、Intel macOS；正式 GitHub Release 与市场目录更新。

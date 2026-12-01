@@ -6,18 +6,16 @@
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/wisdomqin/product-update-tracker/releases) 下载 `product-update-tracker.tgz`，然后按 DSH Desktop 当前 CLI 帮助支持的 tarball 安装方式执行：
+推荐在 DSH Desktop 的「工作台市场」中搜索“产品更新追踪”并安装。也可以从 [GitHub Releases](https://github.com/wisdomqin/product-update-tracker/releases) 下载 `product-update-tracker.tgz`，交给 Desktop 内的 Agent 用 `install_local_workbench` 安装；旧版 Desktop 没有该工具时，按 `dsh plugin --help` 支持的方式安装本地 tarball。
 
-```bash
-dsh plugin --profile web add /path/to/product-update-tracker.tgz
-```
+安装后按顶部提示「立即重启」，或使用菜单「Harness → 重启 Harness」，通常无需退出 Desktop。重启后展开左侧栏，在左上角「工作台」右侧的切换区域选择“产品更新追踪”；未出现时到「工作台市场 → 已安装」中添加。
 
-完整退出并重新打开 DSH Desktop 后，从工作台入口打开“产品更新追踪”。最终发布包将记录实际验证过的 Desktop 版本、操作系统和架构。
+兼容 Harness 0.2 系列（DSH Desktop 0.10 及以后）；实际验证过的 Desktop 版本、操作系统和架构见 [docs/acceptance.md](docs/acceptance.md)。
 
 ## 核心流程
 
-1. 首次进入时选择已有工作区，或从系统目录选择器创建工作区。
-2. 工作台在所选工作区创建并长期复用一条归属明确的会话。
+1. 打开工作台即可浏览月历、新增追踪对象和手动检查，无需先创建会话。
+2. 需要每日自动任务时，点击状态栏的“设置每日任务”，选择已有工作区或从系统目录选择器创建工作区；工作台在所选工作区创建并长期复用一条归属明确的会话。
 3. 首页用月度日历展示所有追踪对象：每个产品一行、每日一格，有更新时按更新量着色；鼠标悬停或键盘聚焦已生成日报的格子，会显示该产品该日的一句话摘要；可切换月份并点击日期进入对应日报。
 4. 用户通过“新增追踪”填写名称和网址；进入产品详情后可切换、编辑、暂停或删除对象。
 5. GitHub 仓库优先使用公开 Atom 提交订阅；最近 20 条不覆盖目标日期时，改用公开提交网页分页补查，并读取公开 `.patch` 补充文件和增删行；不调用 GitHub REST API。
@@ -25,11 +23,11 @@ dsh plugin --profile web add /path/to/product-update-tracker.tgz
 7. DSH Schedule 每天 11:00 向原会话追加任务，统一检查所有已启用对象并发布前一日的结构化日报；同一产品与日期只保留一条，自动运行会刷新同日的手动结果。
 8. 点击左侧工作台会话会打开原生会话浮窗；关闭浮窗不会关闭、归档或删除会话。
 
-在 macOS Desktop 中，工作台自绘顶栏的非交互区域可拖动窗口；右侧按钮与模型信息区域不会变成拖动区。
+窗口拖动与 macOS 系统按钮的避让由 Desktop 宿主统一处理，工作台不自行设置拖动区域。
 
 ## 前置条件
 
-需要在 DSH Desktop 插件管理的“官方”分组启用带闹钟图标的 **自动化任务** Bundle（`@deepseek-ai/dsh-experimental-schedule-bundle`）。
+每日任务使用 DSH 内置的自动化任务（Schedule）服务。Harness 0.2 起它随 Desktop 默认提供，无需另外启用 Bundle；早期版本中的 `@deepseek-ai/dsh-experimental-schedule-bundle` 已下线。
 
 ## 抓取策略与边界
 
